@@ -1,0 +1,57 @@
+name: Signal Bot
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"   # setiap 5 menit, UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signal-bot
+  cancel-in-progress: false
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore state (SQLite + chart)
+        uses: actions/cache@v4
+        with:
+          path: |
+            trading_signals.db
+            backtest_performance.png
+          key: signal-bot-state-${{ github.run_id }}
+          restore-keys: |
+            signal-bot-state-
+
+      - name: Run signal bot
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          ACCOUNT_BALANCE: "1000"
+          RISK_PER_TRADE: "0.01"
+        run: python bot.py
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bot-state-${{ github.run_number }}
+          path: |
+            trading_signals.db
+            backtest_performance.png
+          retention-days: 14
